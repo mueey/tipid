@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Tipid">
+<meta name="application-name" content="Tipid">
 <title>Tipid Goals</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -15,7 +17,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <style>
-
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -290,7 +291,7 @@ html.dark .btn-primary:hover { background: #fff; color: var(--ink); }
 select.field {
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%2378716c' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%238b8279' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   padding-right: 34px;
@@ -583,7 +584,6 @@ select.field {
 .nav button[aria-current="page"] { color: var(--ink); }
 .nav button[aria-current="page"] svg { color: var(--accent); }
 .nav button:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
-.nav button svg {}
 
 /* ---------- Modal ---------- */
 .modal-backdrop {
@@ -692,8 +692,6 @@ select.field {
   max-width: 100%;
 }
 
-
-
 /* ---------- Empty states ---------- */
 .empty {
   padding: 28px 8px;
@@ -760,6 +758,11 @@ select.field {
   white-space: nowrap;
   border: 0;
 }
+.swap-btn.bought, .swap-btn.bought[disabled]{ position:relative; opacity:1; animation:bought .6s ease-out; }
+.bought-tag{ position:absolute; left:50%; top:6px; transform:translateX(-50%); font-weight:700; color:var(--warn); pointer-events:none; animation:float-up .9s ease-out forwards; }
+@keyframes bought{ 30%{ transform:scale(1.04); background:var(--paper); } }
+@keyframes float-up{ to{ transform:translate(-50%, -32px); opacity:0; } }
+@media (prefers-reduced-motion:reduce){ .swap-btn.bought, .bought-tag{ animation:none; } }
 </style>
 </head>
 <body>
@@ -772,7 +775,7 @@ select.field {
 
 /* ============================= 1. STORAGE KEY & SEED ============================= */
 
-var STORAGE_KEY = 'saloSavings.state.v1';
+var STORAGE_KEY = 'tipidGoals.state.v1';
 
 function seedState(){
   return {
@@ -861,7 +864,10 @@ function sanitize(p){
 }
 function loadState(){
   var raw = null;
-  try { raw = localStorage.getItem(STORAGE_KEY); } catch(e){ storageDown = true; }
+  try {
+    // falls back to the old key once, so data saved before the rename is kept
+    raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('saloSavings.state.v1');
+  } catch(e){ storageDown = true; }
   if (!raw) return freshState();
   try { return sanitize(JSON.parse(raw)); }
   catch(e){
@@ -920,7 +926,6 @@ function reconcile(s){
 
 function activeGoal(){ return state.goals.find(function(g){ return g.id === state.activeGoalId; }) || null; }
 function totalSaved(){ return state.goals.reduce(function(s,g){ return s + g.saved; }, 0); }
-function unallocated(){ return state.buckets.selfCare - totalSaved(); }
 function isUnlocked(g){ return !!g && g.saved >= g.price; }
 
 function allocate(s){
@@ -1042,7 +1047,7 @@ function showToast(msg, ms){
   toastMessage = msg;
   paintToast();
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(function(){ toastMessage = null; paintToast(); }, ms || 2200);
+  toastTimer = setTimeout(function(){ toastMessage = null; toastHold = 0; paintToast(); }, ms || 2200);
 }
 
 /* ============================= 6. ICONS ============================= */
@@ -1316,7 +1321,7 @@ function removeEntry(id, verb){
 }
 
 function resetAll(){
-  askConfirm('Reset savings to \u20B10 and erase your wishlist and history? Your name, theme and accent stay.', function(){
+  askConfirm('Reset savings to \u20B10 and erase your wishlist and history? Your name, theme, accent and weekly split stay.', function(){
     var keep = { userName: state.userName, theme: state.theme, allocation: state.allocation, accent: state.accent };
     state = freshState();
     state.userName = keep.userName;
@@ -1324,7 +1329,8 @@ function resetAll(){
     state.allocation = keep.allocation;
     state.accent = keep.accent;
     state.onboarded = true;
-    fieldErrors = {}; goalFormOpen = null; cravingFormOpen = null; settingsOpen = false;
+    fieldErrors = {}; formErrors = {}; cravingFormErrors = {};
+    goalFormOpen = null; cravingFormOpen = null; settingsOpen = false;
     saveState();
     render();
   });
@@ -1441,17 +1447,6 @@ function screenHome(frameId){
       '</section>' +
 
       '<section class="section">' +
-        '<p class="eyebrow">Emergency spend</p>' +
-        '<div style="display:flex;gap:8px;margin-top:12px">' +
-          '<label for="emergencySpendInput-' + frameId + '" class="sr-only">Emergency spend amount</label>' +
-          '<input id="emergencySpendInput-' + frameId + '" data-draft-key="emergencySpendInput" inputmode="numeric" type="text" placeholder="Amount" value="' + esc(emergencyDraft) + '" class="field mono" style="flex:1" />' +
-          '<button type="button" data-action="log-emergency" class="btn btn-outline">Use</button>' +
-        '</div>' +
-        (fieldErrors.emergencySpendInput ? '<p role="alert" data-err="emergencySpendInput" class="error">' + esc(fieldErrors.emergencySpendInput) + '</p>' : '') +
-        noteField('emergencyNote', frameId) +
-      '</section>' +
-
-      '<section class="section">' +
         '<p class="eyebrow">Log savings</p>' +
         '<div style="display:flex;gap:8px;margin-top:12px">' +
           '<label for="weeklyInput-' + frameId + '" class="sr-only">Weekly savings amount</label>' +
@@ -1468,14 +1463,26 @@ function screenHome(frameId){
         '<p class="hint" data-split>' + splitText(wNum) + '</p>' +
       '</section>' +
 
+      '<section class="section">' +
+        '<p class="eyebrow">Emergency spend</p>' +
+        '<div style="display:flex;gap:8px;margin-top:12px">' +
+          '<label for="emergencySpendInput-' + frameId + '" class="sr-only">Emergency spend amount</label>' +
+          '<input id="emergencySpendInput-' + frameId + '" data-draft-key="emergencySpendInput" inputmode="numeric" type="text" placeholder="Amount" value="' + esc(emergencyDraft) + '" class="field mono" style="flex:1" />' +
+          '<button type="button" data-action="log-emergency" class="btn btn-outline">Log</button>' +
+        '</div>' +
+        (fieldErrors.emergencySpendInput ? '<p role="alert" data-err="emergencySpendInput" class="error">' + esc(fieldErrors.emergencySpendInput) + '</p>' : '') +
+        noteField('emergencyNote', frameId) +
+      '</section>' +
+
       (state.transactions[0] ? '<section class="section">' + undoButton() + '</section>' : '') +
     '</div>'
   );
 }
 
 function bucketRow(key, title, amount){
+  var dot = { selfCare: 'self', food: 'food', emergency: 'emergency' }[key] || key;
   return '<div class="bucket-row">' +
-    '<span class="bucket-name"><span class="bucket-dot dot-' + key + '"></span>' + title + '</span>' +
+    '<span class="bucket-name"><span class="bucket-dot dot-' + dot + '"></span>' + title + '</span>' +
     '<span class="bucket-amount">' + peso(amount) + '</span>' +
   '</div>';
 }
@@ -1508,8 +1515,6 @@ function screenGoals(frameId){
         '</div>' +
         targetHint(g) +
         '<div style="display:flex;gap:6px;margin-top:14px;justify-content:flex-end">' +
-          '<button type="button" class="icon-btn" aria-label="Move up" data-action="reorder-up" data-id="' + esc(g.id) + '">' + icon('up', 14) + '</button>' +
-          '<button type="button" class="icon-btn" aria-label="Move down" data-action="reorder-down" data-id="' + esc(g.id) + '">' + icon('down', 14) + '</button>' +
           '<button type="button" class="icon-btn" aria-label="Edit goal" data-action="edit-open" data-id="' + esc(g.id) + '">' + icon('edit', 14) + '</button>' +
           '<button type="button" class="icon-btn danger" aria-label="Delete goal" data-action="delete-goal" data-id="' + esc(g.id) + '">' + icon('trash', 14) + '</button>' +
         '</div>' +
@@ -1597,6 +1602,25 @@ function screenGoals(frameId){
   );
 }
 
+function buyCraving(id){
+  var q = state.cravings.find(function(c){ return c.id === id; });
+  if (!q || q.amount > state.buckets.food) return;
+  commit(function(){
+    state.buckets.food -= q.amount;
+    state.transactions.unshift({ id: uid('t'), type: 'foodSpend', label: q.label, amount: -q.amount, bucket: 'food', ts: Date.now() });
+  });
+  showToast(q.label + ' bought \u2014 ' + peso(q.amount) + ' from Food.');
+  var btn = document.querySelector('[data-action="craving-buy"][data-id="' + q.id + '"]');
+  if (!btn) return;
+  btn.classList.add('bought');
+  var tag = document.createElement('span');
+  tag.className = 'bought-tag';
+  tag.textContent = '\u2212' + peso(q.amount);
+  btn.appendChild(tag);
+  setTimeout(function(){ tag.remove(); btn.classList.remove('bought'); }, 900);
+}
+
+var showSpend = false;
 function screenCravings(frameId){
   var swapDraft = state.ui.drafts['swapInput'] !== undefined ? state.ui.drafts['swapInput'] : '';
   var spendDraft = state.ui.drafts['foodSpendInput'] !== undefined ? state.ui.drafts['foodSpendInput'] : '';
@@ -1642,18 +1666,19 @@ function screenCravings(frameId){
 
       '<section class="section" style="padding-top:0">' +
         '<div class="section-title-row">' +
-          '<p class="eyebrow">Quick swaps</p>' +
+          '<p class="eyebrow">My cravings</p>' +
           '<button type="button" data-action="craving-add-open" ' + (cravingAddDisabled ? 'disabled' : '') + ' class="link" style="font-size:12px">+ Add</button>' +
         '</div>' +
         (cravingAddDisabled ? '<p class="hint" style="margin-bottom:10px">Max 12 swaps. Delete one to add another.</p>' : '') +
         cravingFormHtml +
+        '<p class="hint" style="margin-bottom:10px">Tap a craving to buy it from your Food budget.</p>' +
         (state.cravings.length
           ? state.cravings.map(function(q){
               var disabled = q.amount > food;
               return '<div class="swap-row">' +
-                '<button type="button" data-action="quick-swap" data-id="' + esc(q.id) + '" ' + (disabled ? 'disabled' : '') + ' class="swap-btn">' +
+                '<button type="button" data-action="craving-buy" data-id="' + esc(q.id) + '" ' + (disabled ? 'disabled' : '') + ' class="swap-btn">' +
                   '<span class="swap-left">' + icon(q.icon, 16) + '<span class="swap-label">' + esc(q.label) + '</span></span>' +
-                  '<span class="swap-amount">+' + peso(q.amount) + '</span>' +
+                  '<span class="swap-amount">\u2212' + peso(q.amount) + '</span>' +
                 '</button>' +
                 '<button type="button" aria-label="Edit swap" data-action="craving-edit-open" data-id="' + esc(q.id) + '" class="icon-btn">' + icon('edit', 14) + '</button>' +
                 '<button type="button" aria-label="Delete swap" data-action="craving-delete" data-id="' + esc(q.id) + '" class="icon-btn danger">' + icon('trash', 14) + '</button>' +
@@ -1674,14 +1699,15 @@ function screenCravings(frameId){
       '</section>' +
 
       '<section class="section">' +
-        '<p class="eyebrow" style="margin-bottom:12px">Log food spend</p>' +
-        '<label for="foodSpendInput-' + frameId + '" class="sr-only">Food spend amount</label>' +
+        '<button type="button" data-action="spend-toggle" aria-expanded="' + showSpend + '" class="link" style="min-height:44px">' + (showSpend ? '\u2212' : '+') + ' Other food spend</button>' +
+        (!showSpend ? '' :
+                '<label for="foodSpendInput-' + frameId + '" class="sr-only">Food spend amount</label>' +
         '<div style="display:flex;gap:8px">' +
           '<input id="foodSpendInput-' + frameId + '" data-draft-key="foodSpendInput" inputmode="numeric" type="text" placeholder="Amount" value="' + esc(spendDraft) + '" class="field mono" style="flex:1" />' +
           '<button type="button" data-action="log-foodspend" class="btn btn-outline">Log</button>' +
         '</div>' +
         (fieldErrors.foodSpendInput ? '<p role="alert" data-err="foodSpendInput" class="error">' + esc(fieldErrors.foodSpendInput) + '</p>' : '') +
-        noteField('foodNote', frameId) +
+        noteField('foodNote', frameId)) +
       '</section>' +
 
       (state.transactions[0] ? '<section class="section">' + undoButton() + '</section>' : '') +
@@ -1694,7 +1720,7 @@ var historyMonth = null;
 function monthKey(ts){ var d = new Date(ts); return d.getFullYear() + '-' + (d.getMonth() + 1); }
 function fullDate(ts){ return new Date(ts).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }); }
 
-var calendarOpen = false, calMonth = 0; // months back or ahead of today
+var calendarOpen = false, calMonth = 0;
 
 function calendarButton(){
   return '<button type="button" data-action="calendar-open" aria-label="Open calendar" title="Calendar" class="icon-btn" style="width:44px;height:44px;border-color:var(--border-strong);color:var(--accent)">' + icon('calendar', 22) + '</button>';
@@ -1828,8 +1854,7 @@ var settingsOpen = false;
 var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
 function applyTheme(){
-  var root = document.documentElement;
-  if (root.setAttribute) root.setAttribute('data-accent', state.accent);
+  document.documentElement.setAttribute('data-accent', state.accent);
   var dark = state.theme === 'dark' || (state.theme === 'auto' && darkQuery.matches);
   document.documentElement.classList.toggle('dark', dark);
 }
@@ -2036,6 +2061,7 @@ document.addEventListener('click', function(e){
     case 'nav': setActiveScreen(el.getAttribute('data-screen')); break;
     case 'log-weekly': logWeeklySavings(val('weeklyInput')); break;
     case 'pill-weekly':
+      delete fieldErrors.weeklyInput;
       state.ui.drafts['weeklyInput'] = el.getAttribute('data-value');
       render();
       break;
@@ -2049,10 +2075,6 @@ document.addEventListener('click', function(e){
     case 'reorder-down': reorderGoal(id, 1); break;
     case 'set-active': setActiveGoal(id); break;
     case 'delete-goal': deleteGoal(id); break;
-    case 'quick-swap':
-      var presetSwap = state.cravings.find(function(c){ return c.id === id; });
-      if (presetSwap) cravingSwap(presetSwap.amount, presetSwap.label);
-      break;
     case 'custom-swap': cravingSwap(val('swapInput')); break;
     case 'log-foodspend': logFoodSpend(val('foodSpendInput')); break;
     case 'log-emergency': logEmergencySpend(val('emergencySpendInput')); break;
@@ -2061,6 +2083,8 @@ document.addEventListener('click', function(e){
     case 'craving-cancel-form': closeCravingForm(); break;
     case 'craving-save-add': addCraving(val('cravingLabel'), val('cravingAmount')); break;
     case 'craving-save-edit': editCraving(id, val('cravingLabel'), val('cravingAmount')); break;
+    case 'spend-toggle': showSpend = !showSpend; render(); break;
+    case 'craving-buy': buyCraving(id); break;
     case 'craving-delete': deleteCraving(id); break;
     default: break;
   }
@@ -2075,6 +2099,7 @@ document.addEventListener('keydown', function(e){
   var modals = document.querySelectorAll('[data-modal]');
   if (e.key === 'Tab' && modals.length){
     var f = modals[modals.length - 1].querySelectorAll('button, input:not([hidden]), select');
+    if (!f.length) return;
     var edge = e.shiftKey ? f[0] : f[f.length - 1];
     if (document.activeElement === edge){ e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
     return;
@@ -2144,7 +2169,7 @@ document.addEventListener('input', function(e){
 /* ============================= 12. INIT ============================= */
 
 var installPrompt = null;
-if (window.addEventListener) window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); installPrompt = e; });
+window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); installPrompt = e; });
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
   navigator.serviceWorker.register('sw.js').catch(function(){});
 }

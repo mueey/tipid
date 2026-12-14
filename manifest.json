@@ -1,6 +1,6 @@
 {
-  "name": "Tipid Goals",
-  "short_name": "Tipid Goals",
+  "name": "Tipid",
+  "short_name": "Tipid",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

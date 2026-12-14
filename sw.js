@@ -1,4 +1,4 @@
-const CACHE = 'tipid-goals-v8';
+const CACHE = 'tipid-goals-v12';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 const STYLE = 'https://cdn.tailwindcss.com/3.4.17';
 
